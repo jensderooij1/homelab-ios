@@ -142,6 +142,7 @@ private struct ServersDiskList: View {
                     }
                     .foregroundStyle(.primary)
                 }
+                .tint(.primary)
             }
             Spacer(minLength: 0)
         }
@@ -192,6 +193,7 @@ private struct ServersLarge: View {
                             }
                             .font(.caption)
                         }
+                        .tint(.primary)
                     }
                 }
             }
