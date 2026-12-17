@@ -19,6 +19,14 @@ on:
         description: "Modi: komma-lijst van light,dark,xxxl (leeg = alles)"
         required: false
         default: ""
+      job:
+        description: "screenshots of build (ipa)"
+        required: false
+        default: "screenshots"
+      runner:
+        description: "macOS-runner (bij wachtrij op macos-26: macos-15)"
+        required: false
+        default: "macos-26"
 
 concurrency:
   group: build-${{ github.ref }}-${{ github.event_name }}
@@ -29,8 +37,8 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'push'
-    runs-on: macos-26
+    if: github.event_name == 'push' || inputs.job == 'build'
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +46,7 @@ jobs:
       - name: Xcode
         run: |
           latest=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -n "$latest" ] || { echo "::error::Geen Xcode 26 op deze runner"; ls -d /Applications/Xcode*.app; exit 1; }
           if [ -n "$latest" ]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
           xcodebuild -version
 
@@ -98,7 +107,7 @@ jobs:
   # Visual QA: alle schermen in demomodus (fixtures) → versleuteld artifact "screenshots-enc".
   # Draait bij workflow_dispatch of bij een push met [shots] in de commitboodschap.
   screenshots:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')
+    if: (github.event_name == 'workflow_dispatch' && inputs.job != 'build') || contains(github.event.head_commit.message, '[shots]')
     runs-on: macos-26
     timeout-minutes: 45
     steps:
