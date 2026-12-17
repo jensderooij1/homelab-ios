@@ -140,6 +140,7 @@ private struct ServersDiskList: View {
                         .font(.caption)
                         WidgetBar(fraction: Double(h.pct ?? 0) / 100, color: s.diskColor(h.pct))
                     }
+                    .foregroundStyle(.primary)
                 }
             }
             Spacer(minLength: 0)
@@ -185,7 +186,7 @@ private struct ServersLarge: View {
                                     .foregroundStyle(p.type == "disk" ? .orange : .red)
                                     .frame(width: 18)
                                     .widgetAccentable()
-                                Text(p.name).fontWeight(.medium).lineLimit(1)
+                                Text(p.name).fontWeight(.medium).foregroundStyle(.primary).lineLimit(1)
                                 Text(p.text).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer(minLength: 0)
                             }

@@ -161,7 +161,7 @@ private struct LabData {
         if servers.hosts.count >= 2 {
             let a = servers.hosts[0], b = servers.hosts[1]
             problems.problems = [
-                .init(host: a.host, name: a.name, type: "disk", text: "schijf \(a.pct ?? 0)% vol"),
+                .init(host: a.host, name: a.name, type: "disk", text: "schijf 91% vol"),
                 .init(host: b.host, name: b.name, type: "unreachable", text: "niet bereikbaar"),
             ]
             problems.hosts[0].pct = 91

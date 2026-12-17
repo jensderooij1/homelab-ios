@@ -133,7 +133,7 @@ struct WidgetBar: View {
 
     var body: some View {
         Capsule()
-            .fill(.quaternary)
+            .fill(Color.primary.opacity(0.1))
             .frame(height: 4)
             .overlay(alignment: .leading) {
                 GeometryReader { g in
