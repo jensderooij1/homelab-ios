@@ -160,13 +160,8 @@ final class APIClient {
     }
 
     /// 401, of een redirect (3xx) naar de SSO-login (andere host of forward-auth-outpost) = niet ingelogd.
-    static func isAuthFailure(_ resp: HTTPURLResponse) -> Bool {
-        if resp.statusCode == 401 { return true }
-        if (300..<400).contains(resp.statusCode) {
-            let location = resp.value(forHTTPHeaderField: "Location") ?? ""
-            return (!OAuthConfig.ssoHost.isEmpty && location.contains(OAuthConfig.ssoHost)) || location.contains("/outpost.")
-        }
-        return false
+    nonisolated static func isAuthFailure(_ resp: HTTPURLResponse) -> Bool {
+        TokenStore.isAuthFailure(resp)
     }
 
     private func decode<T: Decodable>(_ data: Data, decoder: JSONDecoder) throws -> T {

@@ -6,6 +6,7 @@ import SwiftUI
 struct ServersView: View {
     @Environment(APIClient.self) private var api
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppRouter.self) private var router
     @State private var store = ServersStore()
     @State private var confirm: FleetConfirm?
 
@@ -20,6 +21,12 @@ struct ServersView: View {
             .task(id: store.pollGeneration) { await poll() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { store.pollGeneration += 1 }
+            }
+            .onChange(of: router.pendingLink, initial: true) { _, link in
+                guard case .host(let name)? = link else { return }
+                router.pendingLink = nil
+                confirm = nil
+                store.sheet = .host(name)
             }
         }
         .environment(store)

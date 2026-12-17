@@ -2,8 +2,9 @@
 # Visual QA: haalt de screenshots van de CI-job "screenshots" op (zie ARCHITECTURE.md).
 #
 #   scripts/shots.sh            nieuwste screenshots-run van de huidige branch (wacht als hij nog loopt)
-#   scripts/shots.sh --trigger [tab] [modes]  start eerst een nieuwe run (workflow_dispatch) op de huidige branch
-#        tab = apps|servers|actual|marktspeur|gebruikers|login (leeg = alles), modes = light,dark,xxxl
+#   scripts/shots.sh --trigger [tab] [modes] [runner]  start eerst een nieuwe run (workflow_dispatch) op de huidige branch
+#        tab = apps|servers|actual|marktspeur|gebruikers|login|lab|widgets (leeg = alles), modes = light,dark,xxxl
+#        runner = macos-15 (standaard, heeft Xcode 26) of macos-26 (vaak lange wachtrij)
 #        VOORBEELD (zuinig): scripts/shots.sh --trigger servers light,dark   (~1/5 van een volledige run)
 #   scripts/shots.sh <run-id>   specifieke run
 #
@@ -19,7 +20,8 @@ run_id=""
 
 case "${1:-}" in
   --trigger)
-    gh workflow run "$workflow" --ref "$branch" -f tab="${2:-}" -f modes="${3:-}" >/dev/null
+    gh workflow run "$workflow" --ref "$branch" -f job=screenshots -f tab="${2:-}" -f modes="${3:-}" \
+      -f runner="${4:-macos-15}" >/dev/null
     echo "Run gestart op $branch, even wachten tot hij zichtbaar is…" >&2
     sleep 8
     ;;

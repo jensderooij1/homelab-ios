@@ -31,7 +31,11 @@ final class ActualStore {
     func load(api: APIClient) async {
         uploads.beginLoading()
         do {
-            let resp: ActualUploadsResponse = try await api.get("/api/fleet/uploads")
+            let (raw, _) = try await api.fetch(.get, "/api/fleet/uploads")
+            let resp: ActualUploadsResponse
+            do { resp = try JSONDecoder().decode(ActualUploadsResponse.self, from: raw) }
+            catch { throw APIError.decoding(error.localizedDescription) }
+            WidgetBridge.actual(uploads: raw)
             let before = Dictionary((uploads.value ?? []).map { ($0.id, $0.status) }, uniquingKeysWith: { a, _ in a })
             uploads = .loaded(resp.uploads)
             // Net klaar → melding (zoals het web)

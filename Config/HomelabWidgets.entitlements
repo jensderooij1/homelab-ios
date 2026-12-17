@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Template: scripts/ci-sign.sh replaces $(HOMELAB_APP_ID) with the app's bundle id and
+	     ad-hoc signs the bundle with it, so sideload tools (which re-sign) see which App Group
+	     the app and the widget extension share. See "Widgets" in ARCHITECTURE.md. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.$(HOMELAB_APP_ID)</string>
+	</array>
+</dict>
+</plist>

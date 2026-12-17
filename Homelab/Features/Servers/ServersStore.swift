@@ -56,10 +56,13 @@ final class ServersStore {
         Task { await FleetNames.shared.load(api: api) }
         overview.beginLoading()
         do {
-            async let ov: FleetOverview = api.get("/api/fleet/overview", decoder: FleetAPI.decoder)
-            async let page: FleetRunsPage = api.get("/api/fleet/runs", query: [URLQueryItem(name: "limit", value: "20")],
-                                                     decoder: FleetAPI.decoder)
-            let (o, p) = try await (ov, page)
+            async let ovData = api.fetch(.get, "/api/fleet/overview")
+            async let pageData = api.fetch(.get, "/api/fleet/runs", query: [URLQueryItem(name: "limit", value: "20")])
+            let (ovRaw, _) = try await ovData
+            let (pageRaw, _) = try await pageData
+            let o: FleetOverview = try FleetAPI.decode(ovRaw)
+            let p: FleetRunsPage = try FleetAPI.decode(pageRaw)
+            WidgetBridge.servers(overview: ovRaw, runs: pageRaw)
             overview = .loaded(o)
             // nieuwste 20 vervangen, eerder bijgeladen oudere runs bewaren
             let fresh = Set(p.runs.map(\.id))

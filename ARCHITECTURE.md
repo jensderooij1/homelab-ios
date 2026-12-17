@@ -14,6 +14,8 @@ Fixtures/                    demo-fixtures.tar.gz.enc (versleutelde demo-fixture
 .github/workflows/build.yml  CI: bouwt ongetekende Homelab.ipa (versleuteld artifact)
 scripts/                     crypt.sh, fixtures.sh, fetch-ipa.sh, shots.sh (Visual QA), ci-*.sh (alleen CI)
 HomelabUITests/              ScreenshotTests: loopt alle schermen langs in demomodus → screenshots
+HomelabWidgets/              widget-extensie (WidgetBundle, providers, Marktspeur-AppIntent, WidgetFetcher/WidgetLoader)
+Config/*.entitlements        App Group-sjablonen, door scripts/ci-sign.sh ad-hoc ingebed (zie "Widgets")
 Homelab/
   App/                       HomelabApp (entry), RootView + MainTabView, LoginView
   Core/
@@ -23,6 +25,9 @@ Homelab/
     Routing/                 AppRouter, AppTab
     Demo/                    DemoMode + DemoServer (launch-arg -HomelabDemo → fixtures i.p.v. netwerk)
     Account/                 .accountToolbar(), AccountSheet
+  Shared/                    in app én widget: SharedEnvironment, TokenStore, WidgetSnapshot, WidgetDataBuilder,
+                             WidgetSupport (links, opmaak, foto's), Views/ (widgetviews)
+  Core/Widgets/              WidgetBridge (app schrijft momentopnames), WidgetLab (DEBUG)
   DesignSystem/              StatusBadge, EmptyStateView, LoadingView, ErrorBanner, Loadable, Formatting, Haptics, SheetToolbar (zie README.md daar)
   Features/
     Apps/                    AppsView, AppCatalog (live catalogus + iconen met cache op het toestel)
@@ -40,7 +45,7 @@ Homelab/
 3. Nieuwe bestanden: gewoon aanmaken onder je map. `project.yml` gebruikt een mapbron (`sources: - path: Homelab`), dus elk `.swift`/resourcebestand wordt automatisch meegenomen; `*.md` is uitgesloten. Geen projectwijzigingen nodig.
 4. Prefix bestandsbrede (internal) typenamen met je feature als ze generiek zijn (`ServerHost`, `ActualUpload`, niet `Item`), anders botsen ze met andere tabs (één module).
 5. Nederlands in alle UI-tekst. Sheets: ✕ links, ✓ rechts (`.sheetToolbar`). Native lijsten (`.insetGrouped`), SF Symbols, Dynamic Type, donkere modus.
-6. Geen derde-partij-packages, geen entitlements, geen extensies.
+6. Geen derde-partij-packages. De enige extensie is `HomelabWidgets` (zie "Widgets"); geen andere entitlements dan de App Group.
 
 ## AuthManager (`Core/Auth/AuthManager.swift`)
 
@@ -60,7 +65,7 @@ func refreshAccessToken(staleToken: String? = nil) async throws -> String  // si
 func signOut() async                       // revoke + Keychain wissen
 func signOutLocally(message: String?)      // zonder netwerk, toont loginscherm met melding
 ```
-OAuth: publieke client (`HOMELAB_OAUTH_CLIENT_ID`), scopes `openid profile email offline_access`, redirect `<HOMELAB_URL_SCHEME>://oauth`, endpoints in `OAuthConfig` (onder `HOMELAB_AUTH_BASE`). Tokens (access/refresh/id + vervaltijd) staan als JSON in de Keychain (`kSecAttrAccessibleAfterFirstUnlock`). Refresh-token geweigerd (400/401) → automatisch uitgelogd. Netwerkfout bij verversen → `APIError.network`, blijft ingelogd. Feature-code hoeft AuthManager normaal niet aan te raken: `APIClient` regelt tokens.
+OAuth: publieke client (`HOMELAB_OAUTH_CLIENT_ID`), scopes `openid profile email offline_access`, redirect `<HOMELAB_URL_SCHEME>://oauth`, endpoints in `OAuthConfig` (onder `HOMELAB_AUTH_BASE`). Tokens (access/refresh/id + vervaltijd) staan als JSON in de Keychain (`kSecAttrAccessibleAfterFirstUnlock`), via `TokenStore` (`Shared/`), dat de app en de widget delen: verversen gebeurt onder een bestandsslot en leest vlak ervoor de nieuwste tokens uit de Keychain (zie "Widgets"). Refresh-token geweigerd (400/401) → automatisch uitgelogd. Netwerkfout bij verversen → `APIError.network`, blijft ingelogd. Feature-code hoeft AuthManager normaal niet aan te raken: `APIClient` regelt tokens.
 
 ## APIClient (`Core/Networking/APIClient.swift`)
 
@@ -138,7 +143,7 @@ Actual-agent: reageer met `.onChange(of: router.pendingUpload, initial: true)`.
 - Document types in Info.plist: `com.microsoft.excel.xls` en `public.comma-separated-values-text`, rank Alternate, `LSSupportsOpeningDocumentsInPlace = NO`. URL-scheme uit `HOMELAB_URL_SCHEME`.
 
 ## CI
-`.github/workflows/build.yml` (runner `macos-26`, hoogste Xcode 26 via `xcode-select`): `scripts/ci-config.sh` (schrijft `Config/Private.xcconfig` uit het secret `HOMELAB_CONFIG`, faalt duidelijk als een secret of sleutel ontbreekt) → `brew install xcodegen` → `xcodegen generate` → `xcodebuild build -configuration Release` → `Payload/Homelab.app` zippen tot `Homelab.ipa` → versleuteld (`scripts/crypt.sh`, secret `DEMO_KEY`) als artifact `Homelab-ipa-enc` (3 dagen). Geen GitHub Releases. Build-nummer = `github.run_number`. Concurrency: per branch, oude run wordt geannuleerd. Lokaal is er geen Swift-compiler: CI is de compiler.
+`.github/workflows/build.yml` (runner standaard `macos-15`, dat ook Xcode 26 heeft; `macos-26` staat vaak lang in de wachtrij; kies via dispatch-input `runner`; hoogste Xcode 26 via `xcode-select`): `scripts/ci-config.sh` (schrijft `Config/Private.xcconfig` uit het secret `HOMELAB_CONFIG`, faalt duidelijk als een secret of sleutel ontbreekt) → `brew install xcodegen` → `xcodegen generate` → `xcodebuild build -configuration Release` → `scripts/ci-sign.sh` (ad-hoc handtekening met App Group-entitlements, controleert dat `PlugIns/HomelabWidgets.appex` erin zit) → `Payload/Homelab.app` zippen tot `Homelab.ipa` → versleuteld (`scripts/crypt.sh`, secret `DEMO_KEY`) als artifact `Homelab-ipa-enc` (3 dagen). Geen GitHub Releases. Build-nummer = `github.run_number`. Concurrency: per branch, oude run wordt geannuleerd. Lokaal is er geen Swift-compiler: CI is de compiler.
 
 De repo is publiek, dus: logs tonen alleen Swift-diagnostiek en samenvattingen (`scripts/ci-log-summary.sh`); het volledige buildlog gaat bij een fout versleuteld mee (`build-log-enc`). Nooit configuratiewaarden, fixtures of screenshots naar de log schrijven (geen `cat`, geen `set -x`).
 
@@ -154,6 +159,8 @@ Niemand hoeft een Mac te hebben om de UI te zien: de CI-job `screenshots` (zelfd
 
 ```bash
 scripts/shots.sh --trigger   # nieuwe run op de huidige branch starten, wachten, downloaden
+scripts/shots.sh --trigger widgets light            # alleen het widget-lab, licht (runner standaard macos-15)
+scripts/shots.sh --trigger servers light,dark macos-26
 scripts/shots.sh             # nieuwste screenshots-run van deze branch downloaden (wacht als hij loopt)
 scripts/shots.sh <run-id>    # specifieke run
 ```
@@ -165,3 +172,25 @@ Het artifact `screenshots-enc` is versleuteld; `shots.sh` ontsleutelt het. PNG's
 - Fixtures: staan alleen versleuteld in git (`Fixtures/demo-fixtures.tar.gz.enc`). `scripts/fixtures.sh decrypt` zet ze in `Homelab/Resources/DemoFixtures/` (gitignored), `scripts/fixtures.sh encrypt` versleutelt na een wijziging opnieuw. Alleen in Debug (Release sluit `demo_*` uit via `EXCLUDED_SOURCE_FILE_NAMES`). Nieuw scherm met een nieuw endpoint? Voeg een fixture toe + regel in `demo_index.json` (`"GET /api/x/*": "demo_x.json"`). App-iconen: `demo_icon_<naam>.png` voor `/static/apps/icons/<naam>.png`.
 
 **Nieuw scherm toevoegen aan de rondgang**: geef het element waarop getikt moet worden een `.accessibilityIdentifier("<prefix>-<id>")` (bestaand: `host-`, `hostrun-`, `run-`, `upload-`, `search-`, `msrun-`, `user-`, `account-button`) en voeg in `ScreenshotTests` een `step` toe. Elke stap faalt zacht (ontbrekend element = log-regel "niet gevonden", run gaat door).
+
+## Widgets (`HomelabWidgets`)
+
+Beginscherm, vergrendelscherm en (iOS 26) CarPlay. Nederlandse UI, `containerBackground`, getinte/vibrante weergave via `widgetRenderingMode` + `widgetAccentable()`, bedragen `privacySensitive()`.
+
+| Widget | Families | Inhoud | Tik → |
+|---|---|---|---|
+| Servers | small, medium, large, accessoryCircular/Rectangular/Inline | status (Alles in orde / N problemen / bezig), laatste + volgende update; medium + volste schijven (namen uit `/static/fleet/names.json`); large + problemen en recente runs | `<scheme>://servers`, per server `<scheme>://servers/host/<naam>` |
+| Marktspeur | small, medium (`AppIntentConfiguration`, kies een zoekopdracht; leeg = eerste actieve) | #1 met foto, prijs, titel, kort oordeel; medium top 3 | `<scheme>://marktspeur/search/<id>` |
+| Actual | small | laatste upload: status, bank, datum, "N ingedeeld door Claude" | `<scheme>://actual/upload/<id>` |
+
+`AppRouter.handleOpenURL` zet bij zulke links de tab + `pendingLink`; de tab opent de sheet/het scherm.
+
+**Gegevens.** De widget haalt zelf op (`WidgetLoader`, elke 30 min een nieuwe timeline, entries om de 10 min) met dezelfde tokens als de app. De app schrijft bij elke geladen tab een momentopname (`WidgetBridge` → `SnapshotStore`, JSON in de App Group) en laat de betreffende widget herladen als de inhoud veranderde. Is die momentopname < 5 min oud, dan gebruikt de widget hem zonder netwerk. Netwerkfout → bewaarde momentopname met "bijgewerkt x min geleden"; refresh-token geweigerd → momentopname + "Open de app om in te loggen" (de widget logt nooit uit; dat doet alleen de app). Bewust uitloggen wist de momentopnames. Eén vertaling API → momentopname: `WidgetDataBuilder` (app en widget). Advertentiefoto's: `WidgetImages` downloadt, verkleint en bewaart ze (widgets kunnen geen AsyncImage gebruiken).
+
+**Tokens tussen processen.** `TokenStore.refresh` pakt een `flock`-slot in de gedeelde map, leest de nieuwste tokens uit de Keychain (heeft het andere proces net ververst, dan worden die gebruikt), ververst, schrijft terug. Bij een geweigerd refresh-token wordt eerst nog gekeken of de Keychain intussen nieuwere tokens heeft. `AuthManager.validAccessToken` leest de Keychain opnieuw als zijn eigen token bijna verloopt.
+
+**Entitlements en sideloaden.** De build is ongetekend (`CODE_SIGNING_ALLOWED=NO`), dus Xcode zet geen entitlements in de binary. `scripts/ci-sign.sh` ondertekent daarom app en extensie ad-hoc (`codesign -s -`) met `Config/*.entitlements` (App Group `group.<app-bundle-id>`, ingevuld in CI). Sideload-tools lezen die ingebedde entitlements bij het opnieuw ondertekenen en registreren de App Group voor beide bundles (vaak hernoemd, bijv. met het team-ID erachter). Keychain-delen komt uit het provisioning-profiel van de tool (`<team>.*`); de app schrijft tokens expliciet in de groep `<team>.<app-bundle-id>` (= de standaardgroep van de app, dus bestaande logins blijven werken). Omdat namen na het opnieuw ondertekenen kunnen afwijken, bepaalt `SharedEnvironment` alles tijdens het draaien: bundle-id van de app (vanuit de extensie: twee mappen omhoog), team-ID (via een proefitem in de Keychain), App Group (eerste kandidaat waarvoor iOS een map geeft: `ALTAppGroups` uit Info.plist, `group.<huidige-id>`, `HLAppGroup`, telkens ook met `.<team>`). Geen App Group → beide gebruiken hun eigen cache (widget werkt nog, alleen zonder momentopnames van de app). Geen gedeelde Keychain → de widget toont de momentopname van de app met "Open de app om in te loggen".
+
+Eisen aan de sideload-tool: app-extensies + App Groups (SideStore/AltStore: ja; met een gratis Apple-ID kost de widget een extra App ID, dus 2 van de 10 per week). Sideloadly: optie voor app-extensies niet uitzetten.
+
+**Visual QA.** DEBUG-scherm `WidgetLab` (`-HomelabDemoWidgetLab`): elke widget op echt formaat (iPhone 6,3": small 170², medium 364×170, large 364×382, vergrendelscherm 76², 172×76, 257×26) met demo-fixtures, plus varianten (problemen, bezig, uitgelogd, offline). `scripts/shots.sh --trigger widgets light` → `10-widgets-NN`.

@@ -12,6 +12,8 @@ struct RootView: View {
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-HomelabDemoBandLab") {
                     ButtonBandLab()
+                } else if ProcessInfo.processInfo.arguments.contains("-HomelabDemoWidgetLab") {
+                    WidgetLab()
                 } else {
                     MainTabView()
                 }

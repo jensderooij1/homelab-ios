@@ -11,3 +11,4 @@ Config/Info.plist
 Config/Private.xcconfig
 # Decrypted demo fixtures (see scripts/fixtures.sh)
 Homelab/Resources/DemoFixtures/
+Config/Widgets-Info.plist

@@ -62,6 +62,11 @@ struct ActualView: View {
             guard let url else { return }
             receiveShared(url)
         }
+        .onChange(of: router.pendingLink, initial: true) { _, link in
+            guard case .upload(let id)? = link else { return }
+            router.pendingLink = nil
+            path = [id]
+        }
         #if DEBUG
         .task { simulateBankChoiceForDemo() }
         #endif

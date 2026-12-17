@@ -20,14 +20,6 @@ struct AuthUser: Equatable, Codable {
     }
 }
 
-/// Tokens zoals ze in de Keychain staan.
-struct TokenSet: Codable {
-    var accessToken: String
-    var refreshToken: String?
-    var idToken: String?
-    var expiresAt: Date
-}
-
 /// Login bij de SSO-provider (OAuth2 Authorization Code + PKCE), tokens in de Keychain,
 /// automatisch verversen (single-flight) en uitloggen.
 ///
@@ -58,8 +50,6 @@ final class AuthManager {
     @ObservationIgnored private var anchor: WebAuthAnchor?
     @ObservationIgnored private let http = URLSession(configuration: .ephemeral)
 
-    private static let keychainKey = "oauth.tokens"
-
     init() {
         if DemoMode.isEnabled {
             if !DemoMode.startsSignedOut {
@@ -68,8 +58,7 @@ final class AuthManager {
             }
             return
         }
-        if let data = Keychain.data(for: Self.keychainKey),
-           let saved = try? JSONDecoder().decode(TokenSet.self, from: data) {
+        if let saved = TokenStore.load() {
             tokens = saved
             user = Self.user(fromIDToken: saved.idToken)
             state = .signedIn
@@ -114,7 +103,7 @@ final class AuthManager {
             guard item("state") == stateParam, let code = item("code") else {
                 throw AuthError.message("Ongeldig antwoord van \(AppConfig.ssoName). Probeer het opnieuw.")
             }
-            let new = try await tokenRequest([
+            let new = try await TokenStore.tokenRequest([
                 "grant_type": "authorization_code",
                 "code": code,
                 "redirect_uri": OAuthConfig.redirectURI,
@@ -123,6 +112,7 @@ final class AuthManager {
             ])
             store(new)
             state = .signedIn
+            WidgetBridge.signedIn()
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             // gebruiker tikte op Annuleer
         } catch {
@@ -160,7 +150,12 @@ final class AuthManager {
     /// Gooit `APIError.notAuthenticated` als er niet (meer) ingelogd is.
     func validAccessToken() async throws -> String {
         if DemoMode.isEnabled { return "demo" }
-        guard let tokens else { throw APIError.notAuthenticated }
+        guard var tokens else { throw APIError.notAuthenticated }
+        if tokens.expiresAt <= Date().addingTimeInterval(60), let saved = TokenStore.load(), saved != tokens {
+            // De widget kan intussen hebben ververst (gedeelde Keychain).
+            tokens = saved
+            self.tokens = saved
+        }
         if tokens.expiresAt > Date().addingTimeInterval(60) { return tokens.accessToken }
         return try await refreshAccessToken(staleToken: tokens.accessToken)
     }
@@ -182,19 +177,11 @@ final class AuthManager {
     }
 
     private func performRefresh() async throws -> String {
-        guard let refresh = tokens?.refreshToken else {
-            signOutLocally(message: "Je sessie is verlopen. Log opnieuw in.")
-            throw APIError.notAuthenticated
-        }
         do {
-            var new = try await tokenRequest([
-                "grant_type": "refresh_token",
-                "refresh_token": refresh,
-                "client_id": OAuthConfig.clientID,
-            ])
-            if new.refreshToken == nil { new.refreshToken = refresh }
-            if new.idToken == nil { new.idToken = tokens?.idToken }
-            store(new)
+            // Leest zelf de nieuwste tokens uit de Keychain en ververst onder een slot (app + widget).
+            let new = try await TokenStore.refresh(current: tokens)
+            tokens = new
+            if let u = Self.user(fromIDToken: new.idToken) { user = u }
             return new.accessToken
         } catch AuthError.rejected {
             signOutLocally(message: "Je sessie is verlopen. Log opnieuw in.")
@@ -202,36 +189,10 @@ final class AuthManager {
         }
     }
 
-    /// POST naar het token-endpoint. 400/401 → `AuthError.rejected` (refresh-token ongeldig).
-    private func tokenRequest(_ form: [String: String]) async throws -> TokenSet {
-        var req = URLRequest(url: OAuthConfig.tokenURL)
-        req.httpMethod = "POST"
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.httpBody = Self.formEncode(form)
-        let (data, resp): (Data, URLResponse)
-        do { (data, resp) = try await http.data(for: req) }
-        catch let e as URLError { throw APIError.network(e) }
-        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 400 || status == 401 { throw AuthError.rejected }
-        guard (200..<300).contains(status) else { throw APIError.http(status: status, detail: APIError.detail(from: data)) }
-        struct Response: Decodable {
-            let access_token: String
-            let refresh_token: String?
-            let id_token: String?
-            let expires_in: Double?
-        }
-        guard let r = try? JSONDecoder().decode(Response.self, from: data) else {
-            throw AuthError.message("Onverwacht antwoord van \(AppConfig.ssoName).")
-        }
-        return TokenSet(accessToken: r.access_token, refreshToken: r.refresh_token, idToken: r.id_token,
-                        expiresAt: Date().addingTimeInterval(r.expires_in ?? 300))
-    }
-
     private func store(_ new: TokenSet) {
         tokens = new
         if let u = Self.user(fromIDToken: new.idToken) { user = u }
-        if let data = try? JSONEncoder().encode(new) { Keychain.set(data, for: Self.keychainKey) }
+        TokenStore.save(new)
     }
 
     // MARK: - Uitloggen
@@ -241,13 +202,14 @@ final class AuthManager {
     func signOut() async {
         let old = tokens
         signOutLocally(message: nil)
+        WidgetBridge.signedOut()
         if DemoMode.isEnabled { return }
         for (token, hint) in [(old?.refreshToken, "refresh_token"), (old?.accessToken, "access_token")] {
             guard let token else { continue }
             var req = URLRequest(url: OAuthConfig.revokeURL)
             req.httpMethod = "POST"
             req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            req.httpBody = Self.formEncode(["token": token, "token_type_hint": hint, "client_id": OAuthConfig.clientID])
+            req.httpBody = TokenStore.formEncode(["token": token, "token_type_hint": hint, "client_id": OAuthConfig.clientID])
             _ = try? await http.data(for: req)
         }
     }
@@ -256,20 +218,12 @@ final class AuthManager {
     func signOutLocally(message: String?) {
         tokens = nil
         user = nil
-        if !DemoMode.isEnabled { Keychain.delete(Self.keychainKey) }
+        if !DemoMode.isEnabled { TokenStore.delete() }
         errorMessage = message
         state = .signedOut
     }
 
     // MARK: - Helpers
-
-    private static func formEncode(_ form: [String: String]) -> Data {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return form.map { k, v in
-            "\(k)=\(v.addingPercentEncoding(withAllowedCharacters: allowed) ?? v)"
-        }.joined(separator: "&").data(using: .utf8)!
-    }
 
     static func user(fromIDToken token: String?) -> AuthUser? {
         guard let token else { return nil }
@@ -278,18 +232,6 @@ final class AuthManager {
               let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let username = (claims["preferred_username"] as? String) ?? (claims["sub"] as? String) ?? "?"
         return AuthUser(username: username, name: claims["name"] as? String, email: claims["email"] as? String)
-    }
-}
-
-enum AuthError: LocalizedError {
-    case rejected
-    case message(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .rejected: "\(AppConfig.ssoName) weigerde de inloggegevens. Log opnieuw in."
-        case .message(let m): m
-        }
     }
 }
 

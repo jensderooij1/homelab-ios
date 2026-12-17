@@ -59,6 +59,8 @@ targets:
         HLSSOName: $(HOMELAB_SSO_NAME)
         HLFleetCSRF: $(HOMELAB_FLEET_CSRF)
         HLBanks: $(HOMELAB_BANKS)
+        # App Group for the widget snapshots (re-signing tools may rename it; see SharedEnvironment)
+        HLAppGroup: group.$(PRODUCT_BUNDLE_IDENTIFIER)
         CFBundleDocumentTypes:
           - CFBundleTypeName: Excel-bankexport
             CFBundleTypeRole: Viewer
@@ -85,9 +87,55 @@ targets:
         Release:
           # Demo fixtures (Visual QA) only in Debug builds
           EXCLUDED_SOURCE_FILE_NAMES: "demo_*.json demo_*.png"
+    dependencies:
+      # Widget extension, embedded as PlugIns/HomelabWidgets.appex
+      - target: HomelabWidgets
     scheme:
       testTargets:
         - HomelabUITests
+  HomelabWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: HomelabWidgets
+        excludes:
+          - "**/*.md"
+      # Shared with the app: snapshots, widget views, token refresh, config and JSON helpers
+      - path: Homelab/Shared
+      - path: Homelab/Core/Config/AppConfig.swift
+      - path: Homelab/Core/Auth/Keychain.swift
+      - path: Homelab/Core/Auth/OAuthConfig.swift
+      - path: Homelab/Core/Networking/APIError.swift
+      - path: Homelab/Core/Networking/JSONValue.swift
+      - path: Homelab/Core/Networking/DateParsing.swift
+      - path: Homelab/DesignSystem/Formatting.swift
+    info:
+      path: Config/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: Homelab
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        HLBaseURL: $(HOMELAB_BASE_URL)
+        HLWebURL: $(HOMELAB_WEB_URL)
+        HLAuthBaseURL: $(HOMELAB_AUTH_BASE)
+        HLOAuthClientID: $(HOMELAB_OAUTH_CLIENT_ID)
+        HLOAuthIssuerSlug: $(HOMELAB_OAUTH_ISSUER_SLUG)
+        HLURLScheme: $(HOMELAB_URL_SCHEME)
+        HLSSOName: $(HOMELAB_SSO_NAME)
+        HLFleetCSRF: $(HOMELAB_FLEET_CSRF)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).widgets
+        PRODUCT_NAME: HomelabWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: false
+        APPLICATION_EXTENSION_API_ONLY: true
+        SKIP_INSTALL: true
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
   HomelabUITests:
     type: bundle.ui-testing
     platform: iOS

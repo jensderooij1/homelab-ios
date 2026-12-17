@@ -346,6 +346,7 @@ struct MSSearchDetailView: View {
             let v = try await api.getJSON("/api/searches/\(searchID)")
             guard let s = MSSearch(v) else { throw APIError.decoding("Onverwacht antwoord") }
             state = .loaded(s)
+            WidgetBridge.marktspeurDetail(v)
             if wasBusy && !s.isBusy {
                 // ronde klaar: tabbladen met lijsten opnieuw ophalen
                 Haptics.success()

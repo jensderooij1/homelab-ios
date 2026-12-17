@@ -41,6 +41,12 @@ enum FleetAPI {
         d.keyDecodingStrategy = .convertFromSnakeCase
         return d
     }
+
+    /// Decodeert een ruwe respons (fouten als `APIError.decoding`, zoals `APIClient.get`).
+    static func decode<T: Decodable>(_ data: Data) throws -> T {
+        do { return try decoder.decode(T.self, from: data) }
+        catch { throw APIError.decoding(error.localizedDescription) }
+    }
 }
 
 struct FleetThresholds: Decodable, Hashable {

@@ -341,6 +341,7 @@ final class FleetNames: @unchecked Sendable {
         guard let result = try? await api.fetch(.get, Self.path) else { return }
         loaded = true
         RemoteCache.write(result.0, for: Self.path)
+        WidgetBridge.fleetNames(result.0)
         apply(result.0)
     }
 }

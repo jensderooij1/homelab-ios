@@ -21,8 +21,19 @@ final class AppRouter {
     /// De Actual-tab verwerkt hem en zet hem daarna op `nil`.
     var pendingUpload: URL?
 
+    /// Doel binnen een tab (uit een widget-link). De tab handelt hem af en zet hem op `nil`.
+    var pendingLink: DeepLink?
+
+    enum DeepLink: Equatable {
+        case host(String)
+        case search(Int)
+        case upload(Int)
+    }
+
     /// Verwerkt `onOpenURL`: bestanden → `pendingUpload` + Actual-tab;
-    /// `<url-scheme>://<tab>` → die tab. OAuth-callbacks worden genegeerd
+    /// `<url-scheme>://<tab>` → die tab; widget-links `<scheme>://servers/host/<naam>`,
+    /// `<scheme>://marktspeur/search/<id>`, `<scheme>://actual/upload/<id>` → tab + `pendingLink`.
+    /// OAuth-callbacks worden genegeerd
     /// (die handelt `ASWebAuthenticationSession` zelf af).
     func handleOpenURL(_ url: URL) {
         if url.isFileURL {
@@ -31,7 +42,16 @@ final class AppRouter {
             return
         }
         guard url.scheme == OAuthConfig.callbackScheme, let host = url.host(), host != "oauth" else { return }
-        if let tab = AppTab(rawValue: host.lowercased()) { selectedTab = tab }
+        guard let tab = AppTab(rawValue: host.lowercased()) else { return }
+        selectedTab = tab
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count >= 2 else { return }
+        switch (tab, parts[0]) {
+        case (.servers, "host"): pendingLink = .host(parts[1])
+        case (.marktspeur, "search"): pendingLink = Int(parts[1]).map(DeepLink.search)
+        case (.actual, "upload"): pendingLink = Int(parts[1]).map(DeepLink.upload)
+        default: break
+        }
     }
 
     private static func copyToTemp(_ url: URL) -> URL? {

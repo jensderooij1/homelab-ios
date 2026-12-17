@@ -17,7 +17,7 @@ final class ScreenshotTests: XCTestCase {
     // MARK: - Tests (één per kleurmodus; elke tab in een verse launch)
 
     /// Filter via CI (workflow_dispatch-inputs → TEST_RUNNER_SHOTS_TAB / TEST_RUNNER_SHOTS_MODES):
-    /// SHOTS_TAB = apps|servers|actual|marktspeur|gebruikers|login|lab of komma-lijst (leeg = alles behalve lab),
+    /// SHOTS_TAB = apps|servers|actual|marktspeur|gebruikers|login|lab|widgets of komma-lijst (leeg = alles behalve lab/widgets),
     /// SHOTS_MODES = komma-lijst van light,dark,xxxl (leeg = alles). Scheelt veel macOS-minuten.
     private var onlyTab: String? {
         let v = ProcessInfo.processInfo.environment["SHOTS_TAB"] ?? ""
@@ -69,6 +69,8 @@ final class ScreenshotTests: XCTestCase {
         if want("gebruikers") { step("gebruikers") { walkGebruikers() } }
         // DEBUG-lab (alleen expliciet: SHOTS_TAB=lab)
         if tabs?.contains("lab") == true { step("lab") { walkLab() } }
+        // Widget-lab (alleen expliciet: SHOTS_TAB=widgets)
+        if tabs?.contains("widgets") == true { step("widgets") { walkWidgets() } }
     }
 
     // MARK: - Tabs
@@ -260,6 +262,17 @@ final class ScreenshotTests: XCTestCase {
         launch(extra: ["-HomelabDemoBandLab"])
         shot("09-lab-top")
         swipeUp(); shot("09-lab-scrolled")
+    }
+
+    /// Alle widgets op echt formaat (DEBUG-scherm `WidgetLab`), van boven naar beneden.
+    private func walkWidgets() {
+        launch(extra: ["-HomelabDemoWidgetLab"])
+        pause(4) // advertentiefoto's downloaden
+        shot("10-widgets-01")
+        for i in 2...8 {
+            swipeUp()
+            shot(String(format: "10-widgets-%02d", i))
+        }
     }
 
     private func walkGebruikers() {

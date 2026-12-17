@@ -8,6 +8,7 @@ enum MSRoute: Hashable {
 /// Marktspeur-tab: eigen Marktplaats-zoekagent (Claude beoordeelt de advertenties).
 struct MarktspeurView: View {
     @Environment(APIClient.self) private var api
+    @Environment(AppRouter.self) private var router
     @State private var state: Loadable<[MSSearch]> = .idle
     @State private var settings: MSSettings?
     @State private var path: [MSRoute] = []
@@ -69,6 +70,13 @@ struct MarktspeurView: View {
                 Button("Verwijder", role: .destructive) { Task { await delete(s) } }
             }
             .msToast($toast)
+            .onChange(of: router.pendingLink, initial: true) { _, link in
+                guard case .search(let id)? = link else { return }
+                router.pendingLink = nil
+                showSettings = false
+                showNew = false
+                path = [.search(id)]
+            }
         }
     }
 
@@ -155,6 +163,7 @@ struct MarktspeurView: View {
             let list = try await api.getJSON("/api/searches")
             if let s = try? await api.getJSON("/api/settings") { settings = MSSettings(s) }
             state = .loaded((list.array ?? []).compactMap { MSSearch($0) })
+            WidgetBridge.marktspeur(list: list)
         } catch {
             state.fail(error)
         }

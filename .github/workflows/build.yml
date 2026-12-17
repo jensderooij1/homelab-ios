@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tab:
-        description: "Alleen deze tab fotograferen (apps|servers|actual|marktspeur|gebruikers|login, leeg = alles)"
+        description: "Alleen deze tab fotograferen (apps|servers|actual|marktspeur|gebruikers|login|lab|widgets, leeg = alles)"
         required: false
         default: ""
       modes:
@@ -24,9 +24,9 @@ on:
         required: false
         default: "screenshots"
       runner:
-        description: "macOS-runner (bij wachtrij op macos-26: macos-15)"
+        description: "macOS-runner (macos-15 heeft ook Xcode 26; macos-26 staat vaak lang in de wachtrij)"
         required: false
-        default: "macos-26"
+        default: "macos-15"
 
 concurrency:
   group: build-${{ github.ref }}-${{ github.event_name }}
@@ -38,7 +38,7 @@ permissions:
 jobs:
   build:
     if: github.event_name == 'push' || inputs.job == 'build'
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +79,8 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Homelab.app Payload/
+          # Widget-extensie + App Group-entitlements (ad-hoc) voor de sideload-tools
+          scripts/ci-sign.sh Payload/Homelab.app
           zip -qry Homelab.ipa Payload
           scripts/crypt.sh encrypt Homelab.ipa Homelab.ipa.enc
           rm -rf Homelab.ipa Payload
@@ -108,7 +110,7 @@ jobs:
   # Draait bij workflow_dispatch of bij een push met [shots] in de commitboodschap.
   screenshots:
     if: (github.event_name == 'workflow_dispatch' && inputs.job != 'build') || contains(github.event.head_commit.message, '[shots]')
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -116,7 +118,8 @@ jobs:
       - name: Xcode
         run: |
           latest=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
-          if [ -n "$latest" ]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
+          [ -n "$latest" ] || { echo "::error::Geen Xcode 26 op deze runner"; exit 1; }
+          sudo xcode-select -s "$latest/Contents/Developer"
           xcodebuild -version
 
       - name: Private configuration and demo fixtures
@@ -137,7 +140,11 @@ jobs:
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
-          devs = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS-26" in rt for d in ds]
+          allrt = json.load(sys.stdin)["devices"]
+          devs = [d for rt, ds in allrt.items() if "iOS-26" in rt for d in ds]
+          if not devs:  # runner zonder iOS 26-runtime: nieuwste iOS
+              ios = sorted((rt for rt in allrt if ".iOS-" in rt and allrt[rt]), key=lambda r: [int(x) for x in r.split("iOS-")[1].split("-")])
+              devs = allrt[ios[-1]] if ios else []
           for want in ("iPhone 17 Pro", "iPhone 17", "iPhone 16 Pro"):
               hit = [d for d in devs if d["name"] == want]
               if hit: print(hit[-1]["udid"]); break
