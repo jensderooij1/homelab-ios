@@ -1,0 +1,105 @@
+name: Homelab
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+# Build-time configuration (base URL, OIDC client, URL scheme, bundle id) comes from
+# Config/Private.xcconfig, which is NOT in git. Copy Config/Private.example.xcconfig to get
+# started; CI writes it from the HOMELAB_CONFIG secret.
+configFiles:
+  Debug: Config/Private.xcconfig
+  Release: Config/Private.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Homelab:
+    type: application
+    platform: iOS
+    sources:
+      - path: Homelab
+        excludes:
+          - "**/*.md"
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: Homelab
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        LSSupportsOpeningDocumentsInPlace: false
+        UIFileSharingEnabled: false
+        CFBundleURLTypes:
+          - CFBundleURLName: $(HOMELAB_URL_SCHEME)
+            CFBundleURLSchemes:
+              - $(HOMELAB_URL_SCHEME)
+        # Read by Core/Config/AppConfig.swift (values from Config/Private.xcconfig)
+        HLBaseURL: $(HOMELAB_BASE_URL)
+        HLWebURL: $(HOMELAB_WEB_URL)
+        HLAuthBaseURL: $(HOMELAB_AUTH_BASE)
+        HLOAuthClientID: $(HOMELAB_OAUTH_CLIENT_ID)
+        HLOAuthIssuerSlug: $(HOMELAB_OAUTH_ISSUER_SLUG)
+        HLURLScheme: $(HOMELAB_URL_SCHEME)
+        HLSSOName: $(HOMELAB_SSO_NAME)
+        HLFleetCSRF: $(HOMELAB_FLEET_CSRF)
+        HLBanks: $(HOMELAB_BANKS)
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Excel-bankexport
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.microsoft.excel.xls
+          - CFBundleTypeName: CSV-bankexport
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.comma-separated-values-text
+    settings:
+      base:
+        # PRODUCT_BUNDLE_IDENTIFIER comes from Config/Private.xcconfig
+        PRODUCT_NAME: Homelab
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: false
+        ENABLE_PREVIEWS: true
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+      configs:
+        Release:
+          # Demo fixtures (Visual QA) only in Debug builds
+          EXCLUDED_SOURCE_FILE_NAMES: "demo_*.json demo_*.png"
+    scheme:
+      testTargets:
+        - HomelabUITests
+  HomelabUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: HomelabUITests
+    dependencies:
+      - target: Homelab
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).uitests
+        GENERATE_INFOPLIST_FILE: true
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""

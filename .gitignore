@@ -1,0 +1,13 @@
+*.xcodeproj/
+build/
+DerivedData/
+Payload/
+*.ipa
+*.enc.tmp
+.DS_Store
+xcuserdata/
+Config/Info.plist
+# Private build configuration (CI writes it from a secret)
+Config/Private.xcconfig
+# Decrypted demo fixtures (see scripts/fixtures.sh)
+Homelab/Resources/DemoFixtures/

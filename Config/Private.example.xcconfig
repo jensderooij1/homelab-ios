@@ -1,0 +1,21 @@
+// Copy to Config/Private.xcconfig (gitignored) and fill in. CI writes that file from the
+// HOMELAB_CONFIG repository secret. Note: xcconfig treats `//` as a comment, so write URLs
+// as https:/$()/host.
+
+// Backend that serves /api/* and /static/* (no trailing slash)
+HOMELAB_BASE_URL = https:/$()/dashboard.example.com
+// Web version opened from the account sheet (usually the same as the base URL)
+HOMELAB_WEB_URL = https:/$()/dashboard.example.com
+// OIDC provider base; endpoints live under /application/o/... on this host
+HOMELAB_AUTH_BASE = https:/$()/sso.example.com
+HOMELAB_OAUTH_CLIENT_ID = example-ios
+HOMELAB_OAUTH_ISSUER_SLUG = example-ios
+// Custom URL scheme for the OAuth redirect (<scheme>://oauth) and deep links (<scheme>://<tab>)
+HOMELAB_URL_SCHEME = com.example.homelab
+// Name of the login provider shown in the UI ("Inloggen met ...")
+HOMELAB_SSO_NAME = SSO
+// Value of X-Requested-With that the fleet API (/api/fleet/*) expects on POST
+HOMELAB_FLEET_CSRF = example-csrf
+// Banks the upload tab can choose from when the server can't detect one: id:Display Name,...
+HOMELAB_BANKS = bank1:Example Bank,bank2:Other Bank
+PRODUCT_BUNDLE_IDENTIFIER = com.example.homelab

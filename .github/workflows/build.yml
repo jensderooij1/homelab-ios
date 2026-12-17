@@ -1,0 +1,199 @@
+name: Build
+
+# Public repository: nothing private may end up in logs, artifacts or releases.
+# - Build configuration comes from the HOMELAB_CONFIG secret (written to Config/Private.xcconfig).
+# - Demo fixtures are stored encrypted (Fixtures/demo-fixtures.tar.gz.enc) and decrypted with DEMO_KEY.
+# - Every artifact (ipa, screenshots, logs) is encrypted with DEMO_KEY and kept for 3 days.
+# - Logs only show compiler errors and pass/fail summaries; never print config, fixtures or screenshots.
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+    inputs:
+      tab:
+        description: "Alleen deze tab fotograferen (apps|servers|actual|marktspeur|gebruikers|login, leeg = alles)"
+        required: false
+        default: ""
+      modes:
+        description: "Modi: komma-lijst van light,dark,xxxl (leeg = alles)"
+        required: false
+        default: ""
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$latest" ]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
+          xcodebuild -version
+
+      - name: Private configuration
+        env:
+          HOMELAB_CONFIG: ${{ secrets.HOMELAB_CONFIG }}
+          DEMO_KEY: ${{ secrets.DEMO_KEY }}
+        run: scripts/ci-config.sh
+
+      - name: XcodeGen
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate --quiet
+
+      - name: Build
+        run: |
+          set +e
+          xcodebuild build \
+            -project Homelab.xcodeproj -scheme Homelab -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} > build.log 2>&1
+          status=$?
+          scripts/ci-log-summary.sh build.log
+          exit $status
+
+      - name: Package encrypted ipa
+        env:
+          DEMO_KEY: ${{ secrets.DEMO_KEY }}
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Homelab.app Payload/
+          zip -qry Homelab.ipa Payload
+          scripts/crypt.sh encrypt Homelab.ipa Homelab.ipa.enc
+          rm -rf Homelab.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Homelab-ipa-enc
+          path: Homelab.ipa.enc
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Encrypt build log
+        if: failure()
+        env:
+          DEMO_KEY: ${{ secrets.DEMO_KEY }}
+        run: '[ -f build.log ] && scripts/crypt.sh encrypt build.log build.log.enc || true'
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log-enc
+          path: build.log.enc
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # Visual QA: alle schermen in demomodus (fixtures) → versleuteld artifact "screenshots-enc".
+  # Draait bij workflow_dispatch of bij een push met [shots] in de commitboodschap.
+  screenshots:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$latest" ]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
+          xcodebuild -version
+
+      - name: Private configuration and demo fixtures
+        env:
+          HOMELAB_CONFIG: ${{ secrets.HOMELAB_CONFIG }}
+          DEMO_KEY: ${{ secrets.DEMO_KEY }}
+        run: |
+          scripts/ci-config.sh
+          scripts/fixtures.sh decrypt
+
+      - name: XcodeGen
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate --quiet
+
+      - name: Simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS-26" in rt for d in ds]
+          for want in ("iPhone 17 Pro", "iPhone 17", "iPhone 16 Pro"):
+              hit = [d for d in devs if d["name"] == want]
+              if hit: print(hit[-1]["udid"]); break
+          else:
+              print(next(d["udid"] for d in devs if d["name"].startswith("iPhone")))
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b >/dev/null
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryLevel 100 --batteryState charged \
+            --cellularBars 4 --wifiBars 3 --dataNetwork wifi
+
+      - name: Test
+        env:
+          SHOTS_TAB: ${{ github.event.inputs.tab }}
+          SHOTS_MODES: ${{ github.event.inputs.modes }}
+        run: |
+          set +e
+          export TEST_RUNNER_SHOTS_TAB="$SHOTS_TAB"
+          export TEST_RUNNER_SHOTS_MODES="$SHOTS_MODES"
+          echo "filter: tab='$SHOTS_TAB' modes='$SHOTS_MODES'"
+          xcodebuild test \
+            -project Homelab.xcodeproj -scheme Homelab -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            -resultBundlePath Shots.xcresult \
+            CODE_SIGNING_ALLOWED=NO > test.log 2>&1
+          status=$?
+          scripts/ci-log-summary.sh test.log
+          echo "xcodebuild exit $status"
+          [ -d Shots.xcresult ] || exit 1
+
+      - name: Export and encrypt
+        if: always()
+        env:
+          DEMO_KEY: ${{ secrets.DEMO_KEY }}
+        run: |
+          mkdir -p raw shots
+          [ -d Shots.xcresult ] && xcrun xcresulttool export attachments --path Shots.xcresult --output-path raw >/dev/null 2>&1 || true
+          python3 - <<'PY'
+          import json, os, re, shutil
+          man = json.load(open("raw/manifest.json")) if os.path.exists("raw/manifest.json") else []
+          n = 0
+          for test in man:
+              for a in test.get("attachments", []):
+                  src = os.path.join("raw", a["exportedFileName"])
+                  name = a.get("suggestedHumanReadableName") or ""
+                  name = re.sub(r"_\d+_[0-9A-F-]{36}", "", name)
+                  # alleen onze eigen screenshots (NN-tab-scherm-modus.png), geen UI-snapshots/debugtekst
+                  if not re.fullmatch(r"\d\d-[A-Za-z0-9-]+\.png", name):
+                      continue
+                  if os.path.exists(src):
+                      shutil.copy(src, os.path.join("shots", name)); n += 1
+          print(n, "screenshots")
+          PY
+          # Kleiner maken (max 1400 px hoog) zodat het artifact licht blijft
+          for f in shots/*.png; do [ -f "$f" ] && sips -Z 1400 "$f" >/dev/null 2>&1 || true; done
+          cp test.log shots/test.log 2>/dev/null || true
+          (cd shots && zip -qr ../screenshots.zip .)
+          scripts/crypt.sh encrypt screenshots.zip screenshots.enc
+          rm -rf raw shots screenshots.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-enc
+          path: screenshots.enc
+          retention-days: 3
+          if-no-files-found: ignore
