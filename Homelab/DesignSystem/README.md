@@ -64,3 +64,4 @@ var body: some View {
 - `.sheetToolbar(..., confirmTitle:)`: geef de ✓ de echte actienaam ("Uploaden", "Bijwerken") voor VoiceOver.
 - Tegels in één rij moeten dezelfde inhoud-opbouw hebben: één label dat afbreekt maakt die tegel hoger en de rest lijkt dan leeg onderin. Korte labels + `labelLines: 1`.
 - Een eigen afbeelding (profielfoto) in een toolbarknop: `.renderingMode(.original)`, anders kan iOS hem als sjabloon (eenkleurig) tekenen.
+- De zwevende tabbalk: `.accountToolbar()` geeft de rootview van elke tab 12 pt extra onderruimte (`safeAreaPadding`), anders plakt de laatste voetnoot tegen de tabbalk. Geen eigen onderpadding meer toevoegen.

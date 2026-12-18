@@ -14,6 +14,9 @@ private struct AccountToolbarModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Wat extra ruimte boven de zwevende tabbalk, zodat de laatste sectie/voetnoot er bij het
+            // eind van de lijst los van staat (alleen de rootview van de tab, niet de doorgeschoven schermen).
+            .safeAreaPadding(.bottom, 12)
             .toolbar {
                 // Eigen glasbubbel naast de knoppen van de tab, even groot als een gewone toolbarknop.
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
