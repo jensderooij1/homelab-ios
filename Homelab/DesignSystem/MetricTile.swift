@@ -7,12 +7,16 @@ struct MetricTile: View {
     let label: String
     var tint: Color?
     var systemImage: String?
+    /// Maximaal aantal regels voor het label. Gebruik 1 in een raster met korte labels (3 kolommen):
+    /// dan krimpt de tekst iets in plaats van af te breken, en blijven alle tegels even hoog en gevuld.
+    var labelLines: Int
 
-    init(_ value: String, label: String, tint: Color? = nil, systemImage: String? = nil) {
+    init(_ value: String, label: String, tint: Color? = nil, systemImage: String? = nil, labelLines: Int = 2) {
         self.value = value
         self.label = label
         self.tint = tint
         self.systemImage = systemImage
+        self.labelLines = labelLines
     }
 
     var body: some View {
@@ -32,7 +36,8 @@ struct MetricTile: View {
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .lineLimit(labelLines)
+                .minimumScaleFactor(labelLines == 1 ? 0.7 : 1)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

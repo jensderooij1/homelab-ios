@@ -28,6 +28,7 @@ struct RootView: View {
 
 struct MainTabView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(APIClient.self) private var api
 
     var body: some View {
         @Bindable var router = router
@@ -39,5 +40,11 @@ struct MainTabView: View {
             Tab("Gebruikers", systemImage: "person.2", value: AppTab.gebruikers) { GebruikersView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        // Eén Instellingen-sheet voor de hele app (avatar rechtsboven op elke tab, of een deep link).
+        .sheet(isPresented: $router.settingsPresented) {
+            SettingsView(initialRoute: router.settingsRoute)
+        }
+        .task { await ProfileStore.shared.load(api) }
+        .onDisappear { ProfileStore.shared.reset() }
     }
 }

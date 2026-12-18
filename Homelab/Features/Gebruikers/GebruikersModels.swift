@@ -134,6 +134,8 @@ struct GBUser: Decodable, Identifiable, Hashable {
     var invite: GBInvite?
     var apps: [GBApp]?       // alleen detail
     var activity: [GBActivity]?
+    /// Profielfoto (`/api/avatars/<naam>?v=…`), of `nil`.
+    var avatarURL: String?
 
     var id: Int { pk }
     var isDetail: Bool { apps != nil }
@@ -141,6 +143,7 @@ struct GBUser: Decodable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case pk, username, name, email, groups, access, status, invite, apps, activity, password, passkeys, joined, manageable
         case isActive = "is_active", isSuperuser = "is_superuser", lastLogin = "last_login"
+        case avatarURL = "avatar_url"
     }
 
     init(from d: Decoder) throws {
@@ -164,6 +167,7 @@ struct GBUser: Decodable, Identifiable, Hashable {
         invite = c.gb(GBInvite.self, .invite)
         apps = c.gb([GBApp].self, .apps)
         activity = c.gb([GBActivity].self, .activity)
+        avatarURL = c.gb(String.self, .avatarURL)
     }
 }
 

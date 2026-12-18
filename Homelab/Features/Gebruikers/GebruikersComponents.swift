@@ -1,37 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// `AvatarView` met initialen uit de naam en een kleur afgeleid van de gebruikersnaam (zelfde hash als de webversie).
+/// Avatar van een gebruiker in deze tab: zie `PersonAvatar` (profielfoto of initialen, gedeelde kleur).
 struct GBAvatar: View {
     let name: String
     let username: String
+    var avatarURL: String?
     var size: CGFloat = 36
 
-    private static let hexColors: [UInt32] = [0xff9500, 0x34c759, 0x007aff, 0xaf52de, 0xff2d55, 0x5ac8fa, 0xffcc00, 0x5856d6, 0x30b0c7, 0xa2845e]
-
-    private static func color(hex: UInt32) -> Color {
-        let r = Double((hex >> 16) & 0xff) / 255
-        let g = Double((hex >> 8) & 0xff) / 255
-        let b = Double(hex & 0xff) / 255
-        return Color(red: r, green: g, blue: b)
-    }
-
-    private var initials: String {
-        let parts = (name.isEmpty ? username : name)
-            .split(whereSeparator: { $0 == " " || $0 == "-" || $0.isNewline }).map(String.init)
-        let first = parts.first?.first.map(String.init) ?? "?"
-        let last = parts.count > 1 ? (parts.last?.first.map(String.init) ?? "") : ""
-        return (first + last).uppercased()
-    }
-
-    private var color: Color {
-        var h: UInt32 = 0
-        for c in username.utf16 { h = h &* 31 &+ UInt32(c) }
-        return Self.color(hex: Self.hexColors[Int(h % UInt32(Self.hexColors.count))])
-    }
-
     var body: some View {
-        AvatarView(initials: initials, size: size, tint: color)
+        PersonAvatar(name: name, username: username, avatarURL: avatarURL, size: size)
     }
 }
 

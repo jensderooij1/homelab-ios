@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tab:
-        description: "Alleen deze tab fotograferen (apps|servers|actual|marktspeur|gebruikers|login|lab|widgets, leeg = alles)"
+        description: "Alleen deze tab fotograferen (apps|servers|actual|marktspeur|gebruikers|settings|login|lab|widgets, leeg = alles)"
         required: false
         default: ""
       modes:

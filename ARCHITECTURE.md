@@ -24,12 +24,13 @@ Homelab/
     Networking/              APIClient, APIError, HTTPMethod, EmptyResponse/NoBody, JSONValue, DateParsing, RemoteCache
     Routing/                 AppRouter, AppTab
     Demo/                    DemoMode + DemoServer (launch-arg -HomelabDemo → fixtures i.p.v. netwerk)
-    Account/                 .accountToolbar(), AccountSheet
+    Account/                 .accountToolbar(), MyAvatar, ProfileStore (+ AvatarImages: profielfoto's met cache)
   Shared/                    in app én widget: SharedEnvironment, TokenStore, WidgetSnapshot, WidgetDataBuilder,
                              WidgetSupport (links, opmaak, foto's), Views/ (widgetviews)
   Core/Widgets/              WidgetBridge (app schrijft momentopnames), WidgetLab (DEBUG)
   DesignSystem/              StatusBadge, EmptyStateView, LoadingView, ErrorBanner, Loadable, Formatting, Haptics, SheetToolbar (zie README.md daar)
   Features/
+    Settings/                SettingsView (app-brede Instellingen), SettingsProfile (foto kiezen/maken), Widgets-uitleg
     Apps/                    AppsView, AppCatalog (live catalogus + iconen met cache op het toestel)
     Servers/ServersView.swift        placeholder
     Actual/ActualView.swift          placeholder (toont pendingUpload)
@@ -138,8 +139,28 @@ func handleOpenURL(_ url: URL)   // bestanden → pendingUpload + Actual-tab; <s
 Actual-agent: reageer met `.onChange(of: router.pendingUpload, initial: true)`.
 
 ## App shell
-- `RootView`: `LoginView` als uitgelogd, anders `MainTabView` (TabView met `Tab(..., value:)`, `.tabBarMinimizeBehavior(.onScrollDown)`).
-- `.accountToolbar()` (Core/Account): initialen-knop rechtsboven → `AccountSheet` (gebruiker, versie, "Open webversie", "Uitloggen").
+- `RootView`: `LoginView` als uitgelogd, anders `MainTabView` (TabView met `Tab(..., value:)`, `.tabBarMinimizeBehavior(.onScrollDown)`). `MainTabView` laadt het profiel (`ProfileStore`) en toont de enige Instellingen-sheet.
+- `.accountToolbar()` (Core/Account): avatar (profielfoto of initialen) in een standaard glazen toolbarknop rechtsboven → `router.openSettings()`.
+
+## Instellingen (`Features/Settings/`)
+Eén scherm voor de hele app: sheet met `NavigationStack` en een `insetGrouped` lijst. Geen tandwielen of instellingensheets per tab: nieuwe instellingen komen hier als subpagina.
+
+| Sectie | Inhoud | Code |
+|---|---|---|
+| Profiel | grote avatar, naam, e-mail/gebruikersnaam, "Wijzig foto" (fotobibliotheek of camera met vierkante uitsnede, foto verwijderen) | `SettingsProfile.swift`, `ProfileStore` |
+| Marktspeur | Claude-account, Zoeken (postcode, model, denkniveau), E-mail (SMTP + testmail), Meldingen (webhook, adres) | `Features/Marktspeur/MarktspeurSettings.swift` (`MSSettingsModel` + één view per pagina) |
+| Gebruikers | Uitnodigingsmail (status, app-wachtwoord testen en bewaren) | `Features/Gebruikers/GebruikersMailSettings.swift` |
+| App | Open webversie, Widgets (uitleg toevoegen), versie | `SettingsView.swift` |
+| | Uitloggen (met bevestiging) | |
+
+Openen vanuit code: `router.openSettings()` of met een subpagina `router.openSettings(.inviteMail)` (`SettingsRoute` in `AppRouter.swift`, bijv. vanuit een waarschuwing in een tab). Tabs die van een instelling afhangen herladen met `.onChange(of: router.settingsPresented)` zodra de sheet sluit. Subpagina's bewaren met ✓ rechtsboven (`.confirmToolbar`) en gaan dan terug; terug zonder ✓ = niets gewijzigd.
+
+## Profielfoto
+- `GET /api/me` → `{"username", "avatar_url"}`; `avatar_url` is een pad met versie (`/api/avatars/<naam>?v=<n>`) of `null`.
+- `PUT /api/me/avatar`: ruwe JPEG-body (`Content-Type: image/jpeg`, max 3 MB) → zelfde JSON. `DELETE /api/me/avatar` verwijdert hem.
+- `GET /api/avatars/<naam>` → JPEG (404 als er geen is). Lijsten van gebruikers geven per gebruiker ook `avatar_url`.
+- Client: `ProfileStore.upload` snijdt het midden vierkant uit en verkleint tot 512×512 JPEG (kwaliteit 0,8). `AvatarImages` cachet in het geheugen en via `RemoteCache` (sleutel = pad incl. versie, dus een nieuwe foto = nieuwe sleutel).
+- Eén identiteit: gebruik overal `PersonAvatar(name:username:avatarURL:size:)` (DesignSystem) of `MyAvatar` voor de ingelogde gebruiker. Foto, anders initialen in een kleur uit de gebruikersnaam (zelfde hash als de webversie). Is de persoon de ingelogde gebruiker, dan gebruikt `PersonAvatar` de foto uit `ProfileStore` (direct bijgewerkt na een wijziging).
 - Document types in Info.plist: `com.microsoft.excel.xls` en `public.comma-separated-values-text`, rank Alternate, `LSSupportsOpeningDocumentsInPlace = NO`. URL-scheme uit `HOMELAB_URL_SCHEME`.
 
 ## CI
@@ -161,17 +182,18 @@ Niemand hoeft een Mac te hebben om de UI te zien: de CI-job `screenshots` (zelfd
 scripts/shots.sh --trigger   # nieuwe run op de huidige branch starten, wachten, downloaden
 scripts/shots.sh --trigger widgets light            # alleen het widget-lab, licht (runner standaard macos-15)
 scripts/shots.sh --trigger servers light,dark macos-26
+scripts/shots.sh --trigger settings light,dark      # Instellingen + alle subpagina's
 scripts/shots.sh             # nieuwste screenshots-run van deze branch downloaden (wacht als hij loopt)
 scripts/shots.sh <run-id>    # specifieke run
 ```
 Het artifact `screenshots-enc` is versleuteld; `shots.sh` ontsleutelt het. PNG's komen in `/tmp/shots-<branch>/` (max 1400 px hoog, namen als `02-servers-hostsheet-dark.png`, plus `test.log`) en zijn met de Read-tool te bekijken. Schijf is krap: `rm -rf /tmp/shots-*` als je klaar bent.
 
 **Demomodus** (`Core/Demo/DemoMode.swift`), via launch-argumenten:
-- `-HomelabDemo`: ingelogd als demogebruiker; `APIClient.raw` vraagt niets aan het netwerk maar `DemoServer`: `GET pad?query` → `demo_index.json` → fixture (exact met gesorteerde query, dan zonder query, dan met `*` per padsegment). Onbekende GET → 404, POST/PUT/PATCH/DELETE → `{"ok":true}`. Afbeeldingen (AsyncImage, Marktplaats-CDN) gaan wél over het echte netwerk.
+- `-HomelabDemo`: ingelogd als demogebruiker; `APIClient.raw` vraagt niets aan het netwerk maar `DemoServer`: `GET pad?query` → `demo_index.json` → fixture (exact met gesorteerde query, dan zonder query, dan met `*` per padsegment). Onbekende GET → 404, POST/PUT/PATCH/DELETE → `{"ok":true}` (een nieuwe profielfoto blijft dus alleen in de cache van de app). Profielfoto's: `/api/avatars/<naam>` → `demo_avatar_<naam>.png`. Afbeeldingen (AsyncImage, Marktplaats-CDN) gaan wél over het echte netwerk.
 - `-HomelabDemoSignedOut` (loginscherm), `-HomelabDemoDark` / `-HomelabDemoLight`, `-HomelabDemoTab <tab>`, `-HomelabDemoShare` (doet alsof er een bankexport binnenkwam → bevestigingssheet in Actual).
 - Fixtures: staan alleen versleuteld in git (`Fixtures/demo-fixtures.tar.gz.enc`). `scripts/fixtures.sh decrypt` zet ze in `Homelab/Resources/DemoFixtures/` (gitignored), `scripts/fixtures.sh encrypt` versleutelt na een wijziging opnieuw. Alleen in Debug (Release sluit `demo_*` uit via `EXCLUDED_SOURCE_FILE_NAMES`). Nieuw scherm met een nieuw endpoint? Voeg een fixture toe + regel in `demo_index.json` (`"GET /api/x/*": "demo_x.json"`). App-iconen: `demo_icon_<naam>.png` voor `/static/apps/icons/<naam>.png`.
 
-**Nieuw scherm toevoegen aan de rondgang**: geef het element waarop getikt moet worden een `.accessibilityIdentifier("<prefix>-<id>")` (bestaand: `host-`, `hostrun-`, `run-`, `upload-`, `search-`, `msrun-`, `user-`, `account-button`) en voeg in `ScreenshotTests` een `step` toe. Elke stap faalt zacht (ontbrekend element = log-regel "niet gevonden", run gaat door).
+**Nieuw scherm toevoegen aan de rondgang**: geef het element waarop getikt moet worden een `.accessibilityIdentifier("<prefix>-<id>")` (bestaand: `host-`, `hostrun-`, `run-`, `upload-`, `search-`, `msrun-`, `user-`, `account-button`, `settings-<pagina>`, `settings-photo`) en voeg in `ScreenshotTests` een `step` toe. Elke stap faalt zacht (ontbrekend element = log-regel "niet gevonden", run gaat door).
 
 ## Widgets (`HomelabWidgets`)
 

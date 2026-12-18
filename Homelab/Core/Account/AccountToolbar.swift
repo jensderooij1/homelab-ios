@@ -1,37 +1,42 @@
 import SwiftUI
 
 extension View {
-    /// Voegt rechtsboven de accountknop (avatar met initialen) toe die het accountvenster opent.
-    /// Gebruik op de rootview binnen de `NavigationStack` van elke tab, ná je eigen `.toolbar`,
-    /// zodat de avatar helemaal rechts staat, los van de andere knoppen.
+    /// Voegt rechtsboven de accountknop toe (profielfoto of initialen in een standaard glazen toolbarknop)
+    /// die Instellingen opent. Gebruik op de rootview binnen de `NavigationStack` van elke tab, vóór je
+    /// eigen `.toolbar`, zodat de avatar helemaal rechts staat.
     func accountToolbar() -> some View {
         modifier(AccountToolbarModifier())
     }
 }
 
 private struct AccountToolbarModifier: ViewModifier {
-    @Environment(AuthManager.self) private var auth
-    @State private var showAccount = false
+    @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
         content
             .toolbar {
-                // Eigen glasbubbel, niet samengevoegd met de knoppen van de tab
+                // Eigen glasbubbel naast de knoppen van de tab, even groot als een gewone toolbarknop.
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showAccount = true
+                        router.openSettings()
                     } label: {
-                        AvatarView(initials: auth.user?.initials ?? "", size: 32)
+                        MyAvatar(size: 30)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Account")
+                    .accessibilityLabel("Instellingen")
                     .accessibilityIdentifier("account-button")
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
-            .sheet(isPresented: $showAccount) {
-                AccountSheet()
-            }
+    }
+}
+
+/// Avatar van de ingelogde gebruiker (profielfoto, anders initialen in de gedeelde kleur).
+struct MyAvatar: View {
+    var size: CGFloat = 40
+    @Environment(AuthManager.self) private var auth
+
+    var body: some View {
+        PersonAvatar(name: auth.user?.displayName ?? "", username: auth.user?.username ?? "",
+                     avatarURL: ProfileStore.shared.avatarURL, size: size)
     }
 }

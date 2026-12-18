@@ -17,7 +17,7 @@ final class ScreenshotTests: XCTestCase {
     // MARK: - Tests (één per kleurmodus; elke tab in een verse launch)
 
     /// Filter via CI (workflow_dispatch-inputs → TEST_RUNNER_SHOTS_TAB / TEST_RUNNER_SHOTS_MODES):
-    /// SHOTS_TAB = apps|servers|actual|marktspeur|gebruikers|login|lab|widgets of komma-lijst (leeg = alles behalve lab/widgets),
+    /// SHOTS_TAB = apps|servers|actual|marktspeur|gebruikers|settings|login|lab|widgets of komma-lijst (leeg = alles behalve lab/widgets),
     /// SHOTS_MODES = komma-lijst van light,dark,xxxl (leeg = alles). Scheelt veel macOS-minuten.
     private var onlyTab: String? {
         let v = ProcessInfo.processInfo.environment["SHOTS_TAB"] ?? ""
@@ -38,9 +38,9 @@ final class ScreenshotTests: XCTestCase {
         let extra = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         launch(tab: "apps", extra: extra)
         shot("01-apps-top")
-        step("account") {
+        step("settings") {
             tapIfPresent(app.buttons["account-button"])
-            shot("01-apps-account")
+            shot("06-settings-top")
             dismissSheet()
         }
         launch(tab: "servers", extra: extra)
@@ -67,6 +67,7 @@ final class ScreenshotTests: XCTestCase {
         if want("actual") { step("actual") { walkActual() } }
         if want("marktspeur") { step("marktspeur") { walkMarktspeur() } }
         if want("gebruikers") { step("gebruikers") { walkGebruikers() } }
+        if want("settings") { step("settings") { walkSettings() } }
         // DEBUG-lab (alleen expliciet: SHOTS_TAB=lab)
         if tabs?.contains("lab") == true { step("lab") { walkLab() } }
         // Widget-lab (alleen expliciet: SHOTS_TAB=widgets)
@@ -79,15 +80,6 @@ final class ScreenshotTests: XCTestCase {
         launch(tab: "apps")
         shot("01-apps-top")
         step("apps scrolled") { swipeUp(); shot("01-apps-scrolled"); swipeUp(); shot("01-apps-bottom") }
-        step("account sheet") {
-            launch(tab: "apps")
-            if tapIfPresent(app.buttons["account-button"]) {
-                shot("01-apps-account")
-                swipeUp()
-                shot("01-apps-account-large")
-                dismissSheet()
-            }
-        }
         step("apps search") {
             let field = app.searchFields.firstMatch
             if !field.exists { app.swipeDown() }
@@ -187,16 +179,6 @@ final class ScreenshotTests: XCTestCase {
         shot("04-marktspeur-top")
         swipeUp(); shot("04-marktspeur-scrolled")
 
-        step("settings sheet") {
-            launch(tab: "marktspeur")
-            if tapIfPresent(app.buttons["Instellingen"]) {
-                pause(1)
-                shot("04-marktspeur-settings")
-                swipeUp(); shot("04-marktspeur-settings-scrolled")
-                swipeUp(); swipeUp(); shot("04-marktspeur-settings-bottom")
-                dismissSheet()
-            }
-        }
         step("new search sheet") {
             if tapIfPresent(app.buttons["Nieuwe zoekopdracht"]) {
                 shot("04-marktspeur-newsearch")
@@ -279,6 +261,7 @@ final class ScreenshotTests: XCTestCase {
         launch(tab: "gebruikers")
         shot("05-gebruikers-top")
         swipeUp(); shot("05-gebruikers-scrolled")
+        swipeUp(); swipeUp(); shot("05-gebruikers-bottom")
         step("user detail") {
             launch(tab: "gebruikers")
             let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'user-'"))
@@ -298,13 +281,36 @@ final class ScreenshotTests: XCTestCase {
                 dismissSheet()
             }
         }
-        step("mail sheet") {
-            launch(tab: "gebruikers")
-            swipeUp()
-            if tapIfPresent(element(prefix: "gb-mail-row"), timeout: 3) {
+    }
+
+    /// Instellingen (avatar rechtsboven) en al zijn subpagina's.
+    private func walkSettings() {
+        launch(tab: "gebruikers")
+        shot("06-settings-toolbar")
+        guard tapIfPresent(app.buttons["account-button"]) else { return }
+        pause(1)
+        shot("06-settings-top")
+        swipeUp(); shot("06-settings-bottom")
+        swipeDown(times: 3)
+        step("photo menu") {
+            if tapIfPresent(element(prefix: "settings-photo")) {
+                shot("06-settings-photomenu")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
                 pause(1)
-                shot("05-gebruikers-mail")
-                dismissSheet()
+            }
+        }
+        for page in ["claude", "search", "mail", "notify", "invitemail", "widgets"] {
+            step("settings \(page)") {
+                let link = element(prefix: "settings-\(page)")
+                scrollTo(link)
+                if tapIfPresent(link) {
+                    pause(1)
+                    shot("06-settings-\(page)")
+                    if ["mail", "invitemail", "widgets"].contains(page) {
+                        swipeUp(); swipeUp(); shot("06-settings-\(page)-bottom")
+                    }
+                    goBack()
+                }
             }
         }
     }

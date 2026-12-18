@@ -4,10 +4,10 @@ import SwiftUI
 struct GebruikersView: View {
     @Environment(APIClient.self) private var api
     @Environment(\.openURL) private var openURL
+    @Environment(AppRouter.self) private var router
     @State private var store = GBStore()
     @State private var search = ""
     @State private var showAdd = false
-    @State private var showMail = false
     @State private var confirmDelete: GBUser?
     @State private var busy: Set<Int> = []
 
@@ -33,14 +33,15 @@ struct GebruikersView: View {
             .task { await store.load(api) }
             .task { await AppCatalogStore.shared.load(api: api) }
             .refreshable { await store.load(api) }
+            // Mailinstellingen staan in Instellingen → Uitnodigingsmail; daarna de status verversen.
+            .onChange(of: router.settingsPresented) { _, open in
+                if !open { Task { await store.load(api) } }
+            }
         }
         .environment(store)
         .modifier(GBToastModifier(store: store))
         .sheet(isPresented: $showAdd) {
             GBAddUserSheet().environment(store)
-        }
-        .sheet(isPresented: $showMail) {
-            GBMailSheet().environment(store)
         }
         .sheet(item: $store.linkResult) { r in
             GBLinkResultSheet(presentation: r).environment(store)
@@ -74,7 +75,7 @@ struct GebruikersView: View {
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         }
-                        Button("Mailwachtwoord instellen") { showMail = true }
+                        Button("Mailwachtwoord instellen") { router.openSettings(.inviteMail) }
                             .buttonStyle(.glass)
                             .controlSize(.small)
                     }
@@ -87,12 +88,12 @@ struct GebruikersView: View {
                 let active = people.filter { $0.status == "active" }.count
                 Section {
                     MetricGrid([
-                        MetricTile("\(people.count)", label: people.count == 1 ? "persoon" : "personen"),
-                        MetricTile("\(active)", label: "actief", tint: .green),
-                        MetricTile("\(notIn)", label: "nooit ingelogd", tint: notIn > 0 ? .orange : nil),
+                        MetricTile("\(people.count)", label: people.count == 1 ? "persoon" : "personen", labelLines: 1),
+                        MetricTile("\(active)", label: "actief", tint: .green, labelLines: 1),
+                        MetricTile("\(notIn)", label: "niet ingelogd", tint: notIn > 0 ? .orange : nil, labelLines: 1),
                     ], columns: 3)
+                    .metricGridRow()
                 }
-                .metricGridRow()
             }
 
             Section {
@@ -133,44 +134,13 @@ struct GebruikersView: View {
                     Text("Accounts in \(AppConfig.ssoName). Veeg over een rij of houd hem ingedrukt voor snelle acties.")
                 }
             }
-
-            if search.isEmpty {
-                Section("Mail") {
-                    let s = data.mail.status
-                    Button { showMail = true } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "envelope.fill")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: DS.iconTileRadius, style: .continuous))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Mail voor uitnodigingen")
-                                    .foregroundStyle(Color.primary)
-                                Text(s.sub)
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.secondary)
-                                    .lineLimit(2)
-                            }
-                            Spacer(minLength: 8)
-                            StatusBadge(s.label, kind: s.tone == .ok ? .ok : s.tone == .bad ? .fail : .warn)
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Color(.tertiaryLabel))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .tint(.primary)
-                    .accessibilityIdentifier("gb-mail-row")
-                }
-            }
         }
         .listStyle(.insetGrouped)
     }
 
     private func row(_ u: GBUser, options: [GBAccessOption]) -> some View {
         HStack(spacing: 12) {
-            GBAvatar(name: u.name, username: u.username, size: 40)
+            GBAvatar(name: u.name, username: u.username, avatarURL: u.avatarURL, size: 40)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(u.name)

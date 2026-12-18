@@ -12,13 +12,12 @@ struct MarktspeurView: View {
     @State private var state: Loadable<[MSSearch]> = .idle
     @State private var settings: MSSettings?
     @State private var path: [MSRoute] = []
-    @State private var showSettings = false
     @State private var showNew = false
     @State private var deleting: MSSearch?
     @State private var toast: MSToast?
 
     private var anyBusy: Bool { state.value?.contains(where: \.isBusy) ?? false }
-    private var sheetOpen: Bool { showSettings || showNew }
+    private var sheetOpen: Bool { router.settingsPresented || showNew }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -37,9 +36,6 @@ struct MarktspeurView: View {
             // accountToolbar vóór de eigen toolbar: dan staat de avatar helemaal rechts.
             .accountToolbar()
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Instellingen", systemImage: "gearshape") { showSettings = true }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Nieuwe zoekopdracht", systemImage: "plus") { showNew = true }
                 }
@@ -54,8 +50,9 @@ struct MarktspeurView: View {
                 }
             }
             .refreshable { await load() }
-            .sheet(isPresented: $showSettings, onDismiss: { Task { await load() } }) {
-                MSSettingsSheet { settings = $0 }
+            // Instellingen (Claude-account e.d.) zitten in het app-brede Instellingen-scherm.
+            .onChange(of: router.settingsPresented) { _, open in
+                if !open { Task { await load() } }
             }
             .sheet(isPresented: $showNew) {
                 MSSearchSheet(search: nil, settings: settings) { saved in
@@ -73,7 +70,7 @@ struct MarktspeurView: View {
             .onChange(of: router.pendingLink, initial: true) { _, link in
                 guard case .search(let id)? = link else { return }
                 router.pendingLink = nil
-                showSettings = false
+                router.settingsPresented = false
                 showNew = false
                 path = [.search(id)]
             }
@@ -89,7 +86,7 @@ struct MarktspeurView: View {
                 Section {
                     MSCallout(title: "Nog één stap",
                               message: "Log in met je Claude-account, zodat Claude de advertenties kan beoordelen. Dit gaat via je eigen abonnement.") {
-                        Button("Inloggen met Claude") { showSettings = true }
+                        Button("Inloggen met Claude") { router.openSettings(.claudeAccount) }
                             .buttonStyle(.glassProminent)
                             .padding(.top, 6)
                     }

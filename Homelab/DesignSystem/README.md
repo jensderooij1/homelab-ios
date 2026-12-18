@@ -9,12 +9,13 @@ Kleine, herbruikbare bouwstenen. Gebruik deze in plaats van eigen varianten, zod
 | `Loadable.swift` | `Loadable<Value>` (`.idle/.loading/.loaded/.failed(error, stale:)`) + `LoadableView` | zie hieronder |
 | `Formatting.swift` | `Date.relativeDutch()` ("5 min geleden", "gisteren"), `Date.shortDutch()`, `Date.fullDutch()`, `.formattedBytes` (Int/Int64/Double), `Formatters.euro/percent/bytes` | `upload.date.relativeDutch()` |
 | `Haptics.swift` | `Haptics.tap/selection/success/warning/error()` | `Haptics.success()` na opslaan |
-| `AvatarView.swift` | Rond avatar met initialen (blauwe gradiënt of eigen `tint`) | `AvatarView(initials: "JR", size: 40)` |
-| `MetricTile.swift` | `MetricTile` (grote waarde + label), `MetricGrid` (vaste kolommen, gelijke hoogte per rij), `.metricGridRow()` (rij zonder kaart/insets), `DS` (gedeelde maten: `tileRadius` 18, `tileSpacing` 12) | `Section { MetricGrid([MetricTile("76%", label: "schijf", tint: .green), …]) }.metricGridRow()` |
+| `AvatarView.swift` | `PersonAvatar` (profielfoto of initialen in een vaste kleur per gebruikersnaam: gebruik deze voor mensen), `AvatarView` (kaal rondje met initialen) | `PersonAvatar(name: u.name, username: u.username, avatarURL: u.avatarURL, size: 40)` |
+| `IconTile.swift` | Afgerond vierkant icoon (wit symbool op kleur) voor navigatierijen, zoals Instellingen | `Label { Text("Zoeken") } icon: { IconTile("magnifyingglass", color: .blue) }` |
+| `MetricTile.swift` | `MetricTile` (grote waarde + label; `labelLines: 1` voor korte labels in 3 kolommen), `MetricGrid` (vaste kolommen, gelijke hoogte per rij), `.metricGridRow()` (rij zonder kaart/insets), `DS` (gedeelde maten: `tileRadius` 18, `tileSpacing` 12) | `Section { MetricGrid([MetricTile("76%", label: "schijf", tint: .green), …]) }.metricGridRow()` |
 | `ActionButton.swift` | `ActionButton` (glas/glasProminent, valt terug op icoon-boven-titel i.p.v. woordafbreking) + `ActionButtonRow` (even breed, in `GlassEffectContainer`) | `ActionButtonRow { ActionButton("Bijwerken", systemImage: "arrow.down.circle", prominent: true) { … }; ActionButton("Schijfcontrole", systemImage: "internaldrive") { … } }` |
-| `SheetToolbar.swift` | `.sheetToolbar(cancel:confirm:confirmDisabled:)`: ✕ links, ✓ rechts (vaste conventie voor sheets) | `.sheetToolbar(cancel: { dismiss() }, confirm: save)` |
+| `SheetToolbar.swift` | `.sheetToolbar(cancel:confirm:confirmDisabled:)`: ✕ links, ✓ rechts (vaste conventie voor sheets); `.confirmToolbar(_:disabled:busy:action:)`: alleen ✓ (doorgeschoven pagina, bijv. in Instellingen) | `.sheetToolbar(cancel: { dismiss() }, confirm: save)` |
 
-Accountknop: `.accountToolbar()` staat in `Core/Account/` (op de rootview van elke tab).
+Accountknop: `.accountToolbar()` staat in `Core/Account/` (op de rootview van elke tab) en opent Instellingen (`Features/Settings/`). Geen eigen instellingen-/tandwielknoppen per tab: zet instellingen als subpagina in Instellingen (zie ARCHITECTURE.md).
 
 ## Laadpatroon (`.task` + `.refreshable`)
 
@@ -55,9 +56,11 @@ var body: some View {
 - **Knoppen**: hoofdactie `.glassProminent`, overige `.glass`; in één rij altijd dezelfde `controlSize` en hoogte (`ActionButtonRow`). Sheets: ✕/✓ via `.sheetToolbar`; zet daarnaast géén tweede bevestigknop onderin (kies één van de twee).
 - **Icoontegels in rijen**: 30-36 pt, `RoundedRectangle(cornerRadius: DS.iconTileRadius, style: .continuous)`, symbool `.font(.body.weight(.semibold))`, zoals Instellingen.
 - **Afbeeldingen**: vaste beeldverhouding (`.aspectRatio(4/3, contentMode: .fill)` + `.frame` + `.clipShape(.rect(cornerRadius:, style: .continuous))`), nooit uitrekken.
-- **Toolbar**: de avatar (`.accountToolbar()`) krijgt een eigen bubbel (ToolbarSpacer + verborgen glas). SwiftUI zet items van de buitenste modifier eerst: staat `.accountToolbar()` ná je `.toolbar`, dan komt de avatar links van je eigen trailing-knop (zie `04-marktspeur-top`). Wil je hem helemaal rechts, zet `.accountToolbar()` dan vóór je eigen `.toolbar { }` (en controleer met screenshots).
+- **Toolbar**: de avatar (`.accountToolbar()`) staat in een gewone glazen toolbarknop (zelfde hoogte als de andere knoppen), in een eigen bubbel (ToolbarSpacer). SwiftUI zet items van de buitenste modifier eerst: staat `.accountToolbar()` ná je `.toolbar`, dan komt de avatar links van je eigen trailing-knop (zie `04-marktspeur-top`). Wil je hem helemaal rechts, zet `.accountToolbar()` dan vóór je eigen `.toolbar { }` (en controleer met screenshots).
 
 ### Valkuilen (uit de polish-ronde, 2026-12-17)
 - `.metricGridRow()` hoort op de **rij-inhoud**, niet op de `Section`: op de Section haalt hij ook de inset van header/footer weg (afgeknipte ondertitels).
 - `ActionButton` zet zijn tekstkleur expliciet (in een List-rij werd hij anders onzichtbaar).
 - `.sheetToolbar(..., confirmTitle:)`: geef de ✓ de echte actienaam ("Uploaden", "Bijwerken") voor VoiceOver.
+- Tegels in één rij moeten dezelfde inhoud-opbouw hebben: één label dat afbreekt maakt die tegel hoger en de rest lijkt dan leeg onderin. Korte labels + `labelLines: 1`.
+- Een eigen afbeelding (profielfoto) in een toolbarknop: `.renderingMode(.original)`, anders kan iOS hem als sjabloon (eenkleurig) tekenen.

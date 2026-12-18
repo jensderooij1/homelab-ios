@@ -125,7 +125,7 @@ struct GBUserDetailView: View {
     private func header(_ u: GBUser) -> some View {
         Section {
             VStack(spacing: 8) {
-                GBAvatar(name: u.name, username: u.username, size: 72)
+                GBAvatar(name: u.name, username: u.username, avatarURL: u.avatarURL, size: 72)
                 Text(u.name).font(.title2.weight(.bold)).multilineTextAlignment(.center)
                 Group {
                     if u.email.isEmpty {

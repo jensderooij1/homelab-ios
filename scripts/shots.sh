@@ -3,7 +3,7 @@
 #
 #   scripts/shots.sh            nieuwste screenshots-run van de huidige branch (wacht als hij nog loopt)
 #   scripts/shots.sh --trigger [tab] [modes] [runner]  start eerst een nieuwe run (workflow_dispatch) op de huidige branch
-#        tab = apps|servers|actual|marktspeur|gebruikers|login|lab|widgets (leeg = alles), modes = light,dark,xxxl
+#        tab = apps|servers|actual|marktspeur|gebruikers|settings|login|lab|widgets (leeg = alles), modes = light,dark,xxxl
 #        runner = macos-15 (standaard, heeft Xcode 26) of macos-26 (vaak lange wachtrij)
 #        VOORBEELD (zuinig): scripts/shots.sh --trigger servers light,dark   (~1/5 van een volledige run)
 #   scripts/shots.sh <run-id>   specifieke run

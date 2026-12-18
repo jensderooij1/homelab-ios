@@ -94,8 +94,14 @@ enum DemoServer {
         return try? Data(contentsOf: url)
     }
 
-    /// App icons (`/static/apps/icons/x.png`) → bundled `demo_icon_x.png`.
+    /// App icons (`/static/apps/icons/x.png`) → bundled `demo_icon_x.png`;
+    /// profile photos (`/api/avatars/<user>`) → bundled `demo_avatar_<user>.png`.
     private static func imageFixture(_ url: URL) -> Data? {
+        if url.path.hasPrefix("/api/avatars/") {
+            guard let res = Bundle.main.url(forResource: "demo_avatar_" + url.lastPathComponent,
+                                            withExtension: "png") else { return nil }
+            return try? Data(contentsOf: res)
+        }
         guard url.path.hasPrefix("/static/apps/icons/") else { return nil }
         let file = url.lastPathComponent as NSString
         guard let res = Bundle.main.url(forResource: "demo_icon_" + file.deletingPathExtension,

@@ -1,10 +1,14 @@
 import SwiftUI
 
-/// "Mail voor uitnodigingen": status van het app-wachtwoord van de mailserver in de SSO-provider, en een nieuw
-/// instellen (de backend test het eerst bij de mailserver en slaat het pas op als het werkt).
-struct GBMailSheet: View {
+/// Instellingen → Uitnodigingsmail: status van het app-wachtwoord van de mailserver in de SSO-provider,
+/// en een nieuw instellen (de backend test het eerst bij de mailserver en slaat het pas op als het werkt).
+/// Subpagina van Instellingen; de Gebruikers-tab herlaadt als Instellingen sluit.
+struct GBMailSettingsView: View {
+    /// Al bekende toestand (bijv. uit Instellingen), wordt meteen ververst.
+    var initial: GBMailState?
+    var onChange: ((GBMailState) -> Void)?
+
     @Environment(APIClient.self) private var api
-    @Environment(GBStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
     @State private var info: GBMailState?
@@ -19,35 +23,31 @@ struct GBMailSheet: View {
     private var canSave: Bool { cleaned.count >= 16 && !saving }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if done {
-                    ScrollView {
-                        VStack(spacing: 20) {
-                            GBHero(systemImage: "checkmark", tint: .green, title: "Mail werkt weer",
-                                   text: "De mailserver accepteert het nieuwe wachtwoord en het staat in \(AppConfig.ssoName). Uitnodigingen en resets worden weer gemaild.")
-                            Button { dismiss() } label: { Text("Klaar").frame(maxWidth: .infinity) }
-                                .buttonStyle(.glassProminent)
-                                .controlSize(.large)
-                        }
-                        .padding(20)
+        Group {
+            if done {
+                Form {
+                    Section {
+                        GBHero(systemImage: "checkmark", tint: .green, title: "Mail werkt weer",
+                               text: "De mailserver accepteert het nieuwe wachtwoord en het staat in \(AppConfig.ssoName). Uitnodigingen en resets worden weer gemaild.")
+                            .listRowBackground(Color.clear)
                     }
-                    .background(Color(.systemGroupedBackground))
-                    .sheetToolbar(cancel: { dismiss() })
-                } else {
-                    form
-                        .sheetToolbar(cancel: { dismiss() }, confirm: { Task { await save() } }, confirmDisabled: !canSave)
+                    Section {
+                        Button("Klaar") { dismiss() }
+                            .frame(maxWidth: .infinity)
+                    }
                 }
+            } else {
+                form
+                    .confirmToolbar("Test en bewaar", disabled: !canSave, busy: saving) { Task { await save() } }
             }
-            .navigationTitle("Mail voor uitnodigingen")
-            .navigationBarTitleDisplayMode(.inline)
         }
-        .interactiveDismissDisabled(saving)
+        .navigationTitle("Uitnodigingsmail")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await loadInfo() }
     }
 
     private var form: some View {
-        let state = info ?? store.mail
+        let state = info ?? initial ?? GBMailState()
         let s = state.status
         return Form {
             Section {
@@ -99,7 +99,7 @@ struct GBMailSheet: View {
             } header: {
                 Text("App-specifiek wachtwoord")
             } footer: {
-                Text("Tik op ✓ om te testen en op te slaan. Wordt alleen in \(AppConfig.ssoName) opgeslagen; Homelab bewaart het niet.")
+                Text("Tik op ✓ om te testen en te bewaren. Wordt alleen in \(AppConfig.ssoName) opgeslagen; Homelab bewaart het niet.")
             }
 
             if let error {
@@ -135,7 +135,7 @@ struct GBMailSheet: View {
             let m: GBMailState = try await api.get("/api/users-mail")
             info = m
             infoError = nil
-            store.updateMail(m)
+            onChange?(m)
         } catch is CancellationError {
         } catch {
             infoError = "Kon de mailinstellingen niet ophalen: \(error.localizedDescription)"
@@ -150,11 +150,10 @@ struct GBMailSheet: View {
         do {
             let m: GBMailState = try await api.send(.put, "/api/users-mail", body: GBMailBody(password: cleaned))
             info = m
-            store.updateMail(m)
+            onChange?(m)
             password = ""
             Haptics.success()
             withAnimation { done = true }
-            Task { await store.load(api) }
         } catch is CancellationError {
         } catch {
             Haptics.error()

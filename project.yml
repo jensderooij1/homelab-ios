@@ -45,6 +45,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         LSSupportsOpeningDocumentsInPlace: false
         UIFileSharingEnabled: false
+        NSCameraUsageDescription: Om een profielfoto te maken.
         CFBundleURLTypes:
           - CFBundleURLName: $(HOMELAB_URL_SCHEME)
             CFBundleURLSchemes:
