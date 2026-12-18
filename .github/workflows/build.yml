@@ -68,7 +68,7 @@ jobs:
             -project Homelab.xcodeproj -scheme Homelab -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} > build.log 2>&1
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.0.${{ github.run_number }} > build.log 2>&1
           status=$?
           scripts/ci-log-summary.sh build.log
           exit $status
