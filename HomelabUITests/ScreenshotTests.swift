@@ -290,8 +290,7 @@ final class ScreenshotTests: XCTestCase {
         guard tapIfPresent(app.buttons["account-button"]) else { return }
         pause(1)
         shot("06-settings-top")
-        swipeUp(); shot("06-settings-bottom")
-        swipeDown(times: 3)
+        // Niet omlaag vegen: dat sluit de sheet. Pagina's staan van boven naar beneden, dus alleen omhoog scrollen.
         step("photo menu") {
             if tapIfPresent(element(prefix: "settings-photo")) {
                 shot("06-settings-photomenu")
@@ -313,6 +312,7 @@ final class ScreenshotTests: XCTestCase {
                 }
             }
         }
+        swipeUp(); swipeUp(); shot("06-settings-bottom")
     }
 
     // MARK: - Hulpjes
