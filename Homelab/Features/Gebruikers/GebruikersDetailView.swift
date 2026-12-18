@@ -196,8 +196,8 @@ struct GBUserDetailView: View {
         let pwValue = pw.set ? (pw.by == "admin" ? "Tijdelijk" : "Ingesteld") : "Nog niet"
         let pwLabel: String = {
             guard pw.set else { return "wachtwoord" }
-            if pw.by == "admin" { return "door jou gezet" }
-            return pw.at.map { "wachtwoord · \($0.shortDutch())" } ?? "wachtwoord"
+            if pw.by == "admin" { return "wachtwoord" }
+            return pw.at.map { "op \($0.shortDutch())" } ?? "wachtwoord"
         }()
         let pwTint: Color = pw.set && pw.by != "admin" ? .green : .orange
         let rel = u.lastLogin?.relativeDutch()
@@ -205,15 +205,15 @@ struct GBUserDetailView: View {
         let loginLabel = rel.map { $0.hasSuffix(" geleden") ? "geleden ingelogd" : "ingelogd" } ?? "ingelogd"
         return Section {
             MetricGrid([
-                MetricTile(pwValue, label: pwLabel, tint: pwTint, systemImage: "key.fill"),
+                MetricTile(pwValue, label: pwLabel, tint: pwTint, systemImage: "key.fill", labelLines: 1),
                 MetricTile(u.passkeys > 1 ? "\(u.passkeys)" : (u.passkeys == 1 ? "Ja" : "Nee"),
                            label: u.passkeys > 1 ? "passkeys" : "passkey",
-                           tint: u.passkeys > 0 ? .green : nil, systemImage: "person.badge.key.fill"),
+                           tint: u.passkeys > 0 ? .green : nil, systemImage: "person.badge.key.fill", labelLines: 1),
                 MetricTile(loginValue, label: loginLabel, tint: u.lastLogin == nil ? .orange : nil,
-                           systemImage: "clock.fill"),
+                           systemImage: "clock.fill", labelLines: 1),
             ], columns: 3)
+            .metricGridRow()
         }
-        .metricGridRow()
     }
 
     @ViewBuilder private func appsSection(_ u: GBUser) -> some View {
